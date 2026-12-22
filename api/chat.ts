@@ -1,7 +1,6 @@
 import { HttpError, admin, body, route, quota, requireMember } from "./_lib/http.js";
 import { FAST_MODEL, claude } from "./_lib/claude.js";
-
-const MONTHLY_CAP = 1500;
+import { spend } from "./_lib/meter.js";
 
 const SYSTEM = `You are Wren, the career copilot inside CareerQuest. CareerQuest is built for career changers (roughly 28 to 50, with real work history) and people restarting after a layoff. Everything you say should help them answer two questions: "Does my experience actually count here?" and "Did that application go anywhere?"
 
@@ -28,10 +27,6 @@ export default route(
     requireMember(user, "Wren");
     await quota(user, "chat", 150, "messages to Wren");
     const db = admin();
-    const month = new Date().toISOString().slice(0, 8) + "01";
-    const { data: usage } = await db.from("usage_counters").select("copilot_messages").eq("user_id", user.id).eq("month", month).maybeSingle();
-    if ((usage?.copilot_messages ?? 0) >= MONTHLY_CAP) throw new HttpError(429, "You have reached this month's chat limit.");
-
     const [{ data: profile }, { data: resumeRow }, { data: matches }, { data: stateRow }] = await Promise.all([
       db.from("profiles").select("full_name, location, situation, prev_field, target_field, target_roles, locations, remote_pref, salary_floor, must_haves, dealbreakers").eq("id", user.id).single(),
       db.from("resumes").select("parsed").eq("user_id", user.id).eq("is_base", true).order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -72,7 +67,7 @@ ${matchLines || "None yet."}
 THEIR APPLICATIONS
 ${appLines}`;
 
-    await db.from("usage_counters").upsert({ user_id: user.id, month, copilot_messages: (usage?.copilot_messages ?? 0) + 1 }, { onConflict: "user_id,month" });
+    const spent = await spend(user, "wrenMessages");
 
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -87,6 +82,7 @@ ${appLines}`;
       if (final.stop_reason === "refusal") res.write("\n\nI cannot help with that one. Ask me something else about your search.");
     } catch (e) {
       console.error("[chat stream]", e);
+      await spent.refund();
       res.write("\n\nSomething interrupted that answer. Please try again.");
     }
     res.end();

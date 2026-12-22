@@ -7,6 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { api, ApiError } from "@/live/api";
 import { wordDiff } from "@/lib/diff";
 import { cn } from "@/lib/utils";
+import { LimitCard } from "@/components/PlanMeter";
+import { isOut } from "@/lib/selectors";
+import { useStore } from "@/store/AppStore";
 import type { SuggestionStore } from "@/hooks/useSuggestions";
 
 /** The resume as it is on the page right now, which is what Wren works from. */
@@ -331,10 +334,13 @@ function WriteLine({ jobId, snapshot, onReplace, onAdd }: Props) {
 }
 
 export function WrenPanel(props: Props) {
+  const { state } = useStore();
+  const out = isOut(state, "wrenMessages");
   const [tab, setTab] = useState<"ask" | "line">("ask");
   return (
     <div>
       <Segmented<"ask" | "line"> value={tab} onChange={setTab} options={[{ value: "ask", label: "Ask Wren" }, { value: "line", label: "Write a line" }]} className="mb-3" />
+      {out && <LimitCard kind="wrenMessages" className="mb-3" />}
       {/* Both stay mounted, so switching tabs never loses the conversation. */}
       <div hidden={tab !== "ask"}>
         <AskWren jobId={props.jobId} snapshot={props.snapshot} store={props.store} />

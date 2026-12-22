@@ -51,7 +51,7 @@ export const SEED_CONVERSATIONS: Conversation[] = [
     updatedAt: daysAgo(3, 10),
     messages: [
       m("g1", "user", "Am I actually qualified for the Northvale Operations Manager job or am I kidding myself?", 3, 10),
-      m("g2", "assistant", "You are a real candidate. You are a 91 percent match. Here is the honest breakdown.\n\n**Where you are strong**\n- Multi site leadership: 6 locations, 126 people. They ask for 5+ years, you have 8.\n- Inventory and replenishment: your 22% stockout reduction is exactly the result they want.\n- Vendor management: 14 vendors and $210K recovered.\n- KPI reporting: you built weekly reports on sales, shrink, and labor.\n\n**Gaps, ranked by risk**\n1. **3+ years in a distribution center.** Likely a dealbreaker for some screeners. Address it directly in your cover letter. Your receiving and stockroom work is the closest match.\n2. **WMS experience.** Likely trainable. Oracle Retail covers the same concepts.\n3. **SQL and APICS.** Both listed as preferred. Not worth delaying for.\n\nMy take: apply, and lead your cover letter with the six site scope. Also, Alicia Monteiro on their team made the grocery to distribution move herself. She is in your Insider Connections.", 3, 10),
+      m("g2", "assistant", "You are a real candidate. You are a 91 percent match. Here is the honest breakdown.\n\n**Where you are strong**\n- Multi site leadership: 6 locations, 126 people. They ask for 5+ years, you have 8.\n- Inventory and replenishment: your 22% stockout reduction is exactly the result they want.\n- Vendor management: 14 vendors and $210K recovered.\n- KPI reporting: you built weekly reports on sales, shrink, and labor.\n\n**Gaps, ranked by risk**\n1. **3+ years in a distribution center.** Likely a dealbreaker for some screeners. Address it directly in your cover letter. Your receiving and stockroom work is the closest match.\n2. **WMS experience.** Likely trainable. Oracle Retail covers the same concepts.\n3. **SQL and APICS.** Both listed as preferred. Not worth delaying for.\n\nMy take: apply, and lead your cover letter with the six site scope. Also, Alicia Monteiro on their team made the grocery to distribution move herself.", 3, 10),
     ],
   },
   {
@@ -115,7 +115,7 @@ const RESPONSES: { test: RegExp; reply: string }[] = [
   {
     test: /note|message|reach out|outreach|network|alicia|marcus/i,
     reply:
-      "Here is a draft in your voice for Alicia Monteiro at Northvale:\n\n\"Hi Alicia, I am Renee Castillo, a regional operations manager coming out of eight years in multi store retail. I noticed you made the jump from grocery operations to distribution, which is the move I am making now. I am applying for the Operations Manager role in Warwick and would value ten minutes of your perspective on what translated for you and what did not.\"\n\nIt is short, specific, and asks for something small. You can edit and track it in Insider Connections.",
+      "Here is a draft in your voice for Alicia Monteiro at Northvale:\n\n\"Hi Alicia, I am Renee Castillo, a regional operations manager coming out of eight years in multi store retail. I noticed you made the jump from grocery operations to distribution, which is the move I am making now. I am applying for the Operations Manager role in Warwick and would value ten minutes of your perspective on what translated for you and what did not.\"\n\nIt is short, specific, and asks for something small. Send it from your own email or LinkedIn when it sounds like you.",
   },
   {
     test: /cover letter|letter/i,

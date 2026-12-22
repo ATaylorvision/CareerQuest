@@ -16,15 +16,13 @@ import JobDetail from "@/pages/app/JobDetail";
 import Studio from "@/pages/app/Studio";
 import Tracker from "@/pages/app/Tracker";
 import Receipt from "@/pages/app/Receipt";
-import Connections from "@/pages/app/Connections";
 import Copilot from "@/pages/app/Copilot";
 import Roadmap from "@/pages/app/Roadmap";
 import Interview from "@/pages/app/Interview";
 import Billing from "@/pages/app/Billing";
 import Settings from "@/pages/app/Settings";
 import NotFound from "@/pages/app/NotFound";
-import { LiveGate } from "@/components/LiveGate";
-import { AddOnGate } from "@/components/AddOnGate";
+import { UpgradeDialog } from "@/components/UpgradeDialog";
 import AdminShell from "@/pages/admin/AdminShell";
 import AdminOverview from "@/pages/admin/Overview";
 import AdminUsers from "@/pages/admin/Users";
@@ -68,26 +66,7 @@ export default function App() {
               <Route path="translator" element={<ToStudio />} />
               <Route path="tracker" element={<Tracker />} />
               <Route path="receipts/:id" element={<Receipt />} />
-              <Route
-                path="connections"
-                element={
-                  <AddOnGate
-                    addOn="connections"
-                    title="Insider Connections"
-                    blurb="A referral beats a cold application. This finds the people already inside the companies you are targeting and writes you an honest note to send them."
-                    points={[
-                      "Your own contacts, matched to the companies in your tracker",
-                      "A reason to reach out that is actually true, drawn from your shared history",
-                      "A short first message you can edit, never sent without your say so",
-                      "Follow up reminders so a warm lead does not go cold",
-                    ]}
-                  >
-                    <LiveGate feature="Insider Connections" blurb="No public service lets us see anyone's network, so this will work from the contacts you upload yourself, matched to the companies you are targeting.">
-                      <Connections />
-                    </LiveGate>
-                  </AddOnGate>
-                }
-              />
+              <Route path="connections" element={<Navigate to="/app/tracker" replace />} />
               <Route path="copilot" element={<Copilot />} />
               <Route path="check-in" element={<Navigate to="/app" replace />} />
               <Route path="roadmap" element={<Roadmap />} />
@@ -106,6 +85,7 @@ export default function App() {
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          <UpgradeDialog />
         </HashRouter>
         <ThemedToaster />
       </TooltipProvider>

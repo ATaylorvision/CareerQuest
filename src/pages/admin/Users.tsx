@@ -109,7 +109,7 @@ interface Detail {
   matches: { score: number; why: string | null; jobs: { title: string; company: string } | null }[];
   resumes: { id: string; file_name: string | null; is_base: boolean; created_at: string }[];
   counts: { letters: number; versions: number };
-  usage: { tailoredResumes: number; coverLetters: number; copilotMessages: number; freeLimit: number };
+  usage: { tailoredResumes: number; coverLetters: number; copilotMessages: number; limits: { tailoredResumes: number; coverLetters: number; wrenMessages: number } };
   events: { type: string; note: string | null; occurred_at: string }[];
 }
 
@@ -183,9 +183,9 @@ function UserPanel({ userId, onClose, onChanged }: { userId: string; onClose: ()
             <section>
               <SectionTitle sub="Read from the counters the plan is enforced against, so this is what they have really used.">Used this month</SectionTitle>
               <div className="grid grid-cols-3 gap-3 rounded-lg border p-3 text-center">
-                <Mini label={data.profile.plan_tier === "free" ? `Tailored resumes of ${data.usage.freeLimit}` : "Tailored resumes"} n={data.usage.tailoredResumes} />
-                <Mini label={data.profile.plan_tier === "free" ? `Cover letters of ${data.usage.freeLimit}` : "Cover letters"} n={data.usage.coverLetters} />
-                <Mini label="Wren messages" n={data.usage.copilotMessages} />
+                <Mini label={data.profile.plan_tier === "free" ? `Tailored resumes of ${data.usage.limits.tailoredResumes}` : "Tailored resumes"} n={data.usage.tailoredResumes} />
+                <Mini label={data.profile.plan_tier === "free" ? `Cover letters of ${data.usage.limits.coverLetters}` : "Cover letters"} n={data.usage.coverLetters} />
+                <Mini label={data.profile.plan_tier === "free" ? `Wren messages of ${data.usage.limits.wrenMessages}` : "Wren messages"} n={data.usage.copilotMessages} />
               </div>
             </section>
 

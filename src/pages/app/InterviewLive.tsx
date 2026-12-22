@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Lightbulb, Loader2, Mic, MessagesSquare, Sparkles, Target } from "lucide-react";
+import { ChevronDown, Lightbulb, Loader2, Lock, Mic, MessagesSquare, Sparkles, Target } from "lucide-react";
 import { Card, PageHeader, ScoreRing, SectionTitle } from "@/components/common";
 import { Pill } from "@/components/status";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStore } from "@/store/AppStore";
-import { visibleJobs } from "@/lib/selectors";
+import { isPro, visibleJobs } from "@/lib/selectors";
+import { askUpgrade } from "@/lib/upgrade";
 import { api, ApiError } from "@/live/api";
 import { supabase } from "@/live/supabase";
 import { useDocTitle } from "@/hooks/useDocTitle";
@@ -194,7 +195,8 @@ function QuestionCard({ q, index, practiced, onPractice }: { q: LiveQuestion; in
 }
 
 function Practice({ q, onExit }: { q: LiveQuestion; onExit: () => void }) {
-  const { update } = useStore();
+  const { state, update } = useStore();
+  const pro = isPro(state);
   const [answer, setAnswer] = useState("");
   const [phase, setPhase] = useState<"answer" | "thinking" | "feedback">("answer");
   const [result, setResult] = useState<Feedback | null>(null);
@@ -202,6 +204,7 @@ function Practice({ q, onExit }: { q: LiveQuestion; onExit: () => void }) {
   const words = answer.trim().split(/\s+/).filter(Boolean).length;
 
   const submit = async () => {
+    if (!pro) return askUpgrade("interview");
     setPhase("thinking");
     setError(null);
     try {
@@ -243,8 +246,8 @@ function Practice({ q, onExit }: { q: LiveQuestion; onExit: () => void }) {
             {error && <p className="mt-3 rounded-lg border border-danger/30 bg-danger/5 p-3 text-sm">{error}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button onClick={() => void submit()} disabled={words < 10 || phase === "thinking"}>
-                {phase === "thinking" ? <Loader2 className="animate-spin" /> : <Sparkles />}
-                {phase === "thinking" ? "Reviewing your answer" : "Get feedback"}
+                {phase === "thinking" ? <Loader2 className="animate-spin" /> : pro ? <Sparkles /> : <Lock />}
+                {phase === "thinking" ? "Reviewing your answer" : pro ? "Get feedback" : "Get feedback with Pro"}
               </Button>
               <Button variant="ghost" onClick={onExit}>
                 Exit practice

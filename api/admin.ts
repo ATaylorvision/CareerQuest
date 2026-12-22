@@ -1,3 +1,4 @@
+import { FREE_LIMITS } from "../src/lib/plan.js";
 import { HttpError, admin, body, route } from "./_lib/http.js";
 import { logAction, requireAdmin, type AdminUser } from "./_lib/admin.js";
 import { LIMITS } from "./_lib/apify.js";
@@ -150,7 +151,7 @@ async function userDetail(userId: string) {
     resumes: resumes.data ?? [],
     counts: { letters: letters.count ?? 0, versions: versions.count ?? 0 },
     // What they have used this month, from the same counters their plan is enforced against.
-    usage: { tailoredResumes: usage.data?.tailored_resumes ?? 0, coverLetters: usage.data?.cover_letters ?? 0, copilotMessages: usage.data?.copilot_messages ?? 0, freeLimit: 3 },
+    usage: { tailoredResumes: usage.data?.tailored_resumes ?? 0, coverLetters: usage.data?.cover_letters ?? 0, copilotMessages: usage.data?.copilot_messages ?? 0, limits: FREE_LIMITS },
     events: events.data ?? [],
   };
 }

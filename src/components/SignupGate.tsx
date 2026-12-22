@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FREE_LIMITS, amount } from "@/lib/plan";
 import { useStore } from "@/store/AppStore";
 import { supabase } from "@/live/supabase";
 
@@ -13,15 +14,20 @@ interface Props {
   onOpenChange: (o: boolean) => void;
   /** Runs once the account exists: the download the person asked for, and the emailed copy. Resolves to true if the email went. */
   onCreated: () => Promise<boolean>;
+  /** What the account is for: downloading a resume, or having somewhere for a paid plan to live. */
+  purpose?: "download" | "upgrade";
+  /** For an upgrade: carries on to payment, once they say so. */
+  onContinue?: (email: string) => void;
 }
 
 /**
  * Where a guest becomes a member. The account they have been using all along gets an email and a password,
  * so their resume, matches and answers are already there. Nothing is copied or moved.
  */
-export function SignupGate({ open, onOpenChange, onCreated }: Props) {
+export function SignupGate({ open, onOpenChange, onCreated, purpose = "download", onContinue }: Props) {
   const { state, update } = useStore();
   const nav = useNavigate();
+  const upgrading = purpose === "upgrade";
   const [name, setName] = useState(state.profile.name);
   const [email, setEmail] = useState(state.profile.email);
   const [password, setPassword] = useState("");
@@ -71,8 +77,10 @@ export function SignupGate({ open, onOpenChange, onCreated }: Props) {
         {stage === "form" && (
           <>
             <DialogHeader>
-              <DialogTitle className="font-display text-2xl">Save your resume with a free account</DialogTitle>
-              <DialogDescription>Your resume, matches and answers are already saved. Make your account and you can download it now, and we will email you a copy.</DialogDescription>
+              <DialogTitle className="font-display text-2xl">{upgrading ? "Create your account first" : "Save your resume with a free account"}</DialogTitle>
+              <DialogDescription>
+                {upgrading ? "Your plan needs an account to belong to. Your resume, matches and answers come with you." : "Your resume, matches and answers are already saved. Make your account and you can download it now, and we will email you a copy."}
+              </DialogDescription>
             </DialogHeader>
             <form onSubmit={submit} className="space-y-3.5">
               <div className="space-y-1.5">
@@ -98,9 +106,9 @@ export function SignupGate({ open, onOpenChange, onCreated }: Props) {
                 </p>
               )}
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                {busy && <Loader2 className="animate-spin" />} Create my free account and download
+                {busy && <Loader2 className="animate-spin" />} {upgrading ? "Create my account" : "Create my free account and download"}
               </Button>
-              <p className="text-center text-xs text-muted-foreground">Free plan: 3 tailored resumes and 3 cover letters a month. No card needed.</p>
+              <p className="text-center text-xs text-muted-foreground">{upgrading ? "Next you will go to Stripe to start your free trial." : `Free plan: ${amount("tailoredResumes", FREE_LIMITS.tailoredResumes)} and ${amount("coverLetters", FREE_LIMITS.coverLetters)} a month. No card needed.`}</p>
             </form>
           </>
         )}
@@ -112,7 +120,7 @@ export function SignupGate({ open, onOpenChange, onCreated }: Props) {
             </div>
             <DialogTitle className="font-display text-2xl">Check your email</DialogTitle>
             <DialogDescription className="mt-2">
-              We sent a link to <b>{email}</b>. Open it to finish making your account, then come back here and press Download again. Your resume is saved.
+              We sent a link to <b>{email}</b>. Open it to finish making your account, then come back here and {upgrading ? "choose Pro again" : "press Download again"}. Your resume is saved.
             </DialogDescription>
             <Button variant="outline" className="mt-5" onClick={() => onOpenChange(false)}>
               Back to my resume
@@ -125,12 +133,12 @@ export function SignupGate({ open, onOpenChange, onCreated }: Props) {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-success-soft text-success animate-pop">
               <BadgeCheck className="h-7 w-7" />
             </div>
-            <DialogTitle className="font-display text-2xl">You are in. Your resume is downloading.</DialogTitle>
+            <DialogTitle className="font-display text-2xl">{upgrading ? "You are in. One step left." : "You are in. Your resume is downloading."}</DialogTitle>
             <DialogDescription className="mt-2">
-              {emailed ? `We also emailed a copy to ${email}.` : "We could not email a copy just now, but your resume is saved in your account and you can download it again any time."}
+              {upgrading ? "Next is Stripe's secure page, where you start your free trial." : emailed ? `We also emailed a copy to ${email}.` : "We could not email a copy just now, but your resume is saved in your account and you can download it again any time."}
             </DialogDescription>
-            <Button size="lg" className="mt-5" onClick={() => nav("/app")}>
-              Go to my dashboard
+            <Button size="lg" className="mt-5" onClick={() => (upgrading ? onContinue?.(email.trim()) : nav("/app"))}>
+              {upgrading ? "Continue to Stripe" : "Go to my dashboard"}
             </Button>
           </div>
         )}

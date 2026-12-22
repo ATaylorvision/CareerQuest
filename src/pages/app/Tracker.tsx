@@ -161,10 +161,9 @@ export default function Tracker() {
   const [over, setOver] = useState<Column | null>(null);
   const stats = trackerStats(state.applications);
   const [importOpen, setImportOpen] = useState(false);
-  // Interview prep and Insider Connections belong to an application in flight,
-  // so they live here rather than as their own places to remember to visit.
+  // Interview prep belongs to an application in flight, so it lives here
+  // rather than as its own place to remember to visit.
   const talking = state.applications.filter((a) => a.column === "screening" || a.column === "interview");
-  const hasConnections = !!state.billing.addOns?.connections;
 
   const onDrop = (col: Column) => {
     const app = state.applications.find((a) => a.id === dragId);
@@ -195,7 +194,7 @@ export default function Tracker() {
       <StatusSummary stats={stats} onAdd={() => setImportOpen(true)} />
 
       {/* What to do next with the applications that are moving */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-6">
         <Link
           to="/app/interview"
           className="card-base card-hover flex items-start gap-3 p-4 transition-colors"
@@ -212,19 +211,6 @@ export default function Tracker() {
                 ? `${talking.length} application${talking.length === 1 ? " is" : "s are"} at the talking stage. Practice the questions these employers actually ask.`
                 : "Questions for the roles you are targeting, with answers built from your own resume."}
             </span>
-          </span>
-        </Link>
-        <Link to="/app/connections" className="card-base card-hover flex items-start gap-3 p-4 transition-colors">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <Users className="h-5 w-5" aria-hidden />
-          </span>
-          <span className="min-w-0">
-            <span className="flex items-center gap-1.5 font-semibold">
-              Insider Connections
-              {!hasConnections && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-label="Paid add on" />}
-              <ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-            </span>
-            <span className="mt-0.5 block text-sm text-muted-foreground">A referral beats a cold application. Find the people already inside the companies on this board.</span>
           </span>
         </Link>
       </div>

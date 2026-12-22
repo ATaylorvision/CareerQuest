@@ -269,7 +269,6 @@ export default function JobDetail() {
   const app = state.applications.find((a) => a.jobId === job.id);
   const applied = !!app?.receipt?.submittedAt;
   const isLive = !!job.live;
-  const people = state.connections.filter((c) => c.companyId === job.company.id);
   const target = TARGET_FIELDS.find((t) => t.id === job.target)!;
   const bullets = topBulletsFor(job.target, 4);
   const hidden = job.legit.score < state.legitThreshold;
@@ -471,21 +470,6 @@ export default function JobDetail() {
               <Button className="mt-4 w-full" onClick={() => setApply(true)}><Send /> Start application</Button>
             )}
           </Card>
-          )}
-
-          {people.length > 0 && (
-            <Card>
-              <SectionTitle icon={Users}>People you know here</SectionTitle>
-              {people.map((p) => (
-                <Link key={p.id} to={`/app/connections?person=${p.id}`} className="-mx-2 flex items-center gap-3 rounded-lg p-2 transition-colors hover:bg-accent">
-                  <PersonAvatar name={p.name} hue={p.hue} size={38} />
-                  <div className="min-w-0">
-                    <div className="font-medium">{p.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">{p.reason}</div>
-                  </div>
-                </Link>
-              ))}
-            </Card>
           )}
 
           {isLive ? (

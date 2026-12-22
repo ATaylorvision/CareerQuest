@@ -4,6 +4,7 @@ import { containsRun, extractKeywordsBasic, tokens, verbatim } from "../src/lib/
 import { remoteType } from "./_lib/sources.js";
 import { parseJobPage, safeFetchText } from "./_lib/linkLookup.js";
 import { randomUUID } from "node:crypto";
+import { metered, onPro, type Spent } from "./_lib/meter.js";
 import { cleanSnapshot, newNames, scopeStretch, textOf, validateOptions, validateProposals, type RawProposal } from "./_lib/agentGuard.js";
 
 /**
@@ -59,33 +60,6 @@ function compactResume(r: Resume) {
     education: r.education,
     certifications: r.certifications,
   };
-}
-
-/** Free plan allowances per calendar month. Pro and trial are unlimited. */
-const FREE_LIMITS = { tailored_resumes: 3, cover_letters: 3 };
-
-const monthKey = () => `${new Date().toISOString().slice(0, 7)}-01`;
-
-/**
- * Checks the allowance and counts the use. This lives on the server because a
- * limit enforced only in the browser is not a limit.
- */
-async function meter(user: AuthedUser, column: keyof typeof FREE_LIMITS) {
-  const db = admin();
-  const month = monthKey();
-  const [{ data: profile }, { data: usage }] = await Promise.all([
-    db.from("profiles").select("plan_tier").eq("id", user.id).single(),
-    db.from("usage_counters").select("*").eq("user_id", user.id).eq("month", month).maybeSingle(),
-  ]);
-
-  const used = (usage?.[column] as number | undefined) ?? 0;
-  const unlimited = profile?.plan_tier === "pro" || profile?.plan_tier === "trial";
-  if (!unlimited && used >= FREE_LIMITS[column]) {
-    throw new HttpError(402, `You have used your ${FREE_LIMITS[column]} free ${column === "tailored_resumes" ? "tailored resumes" : "cover letters"} this month. They reset on the 1st, and Pro has no limit.`);
-  }
-
-  await db.from("usage_counters").upsert({ user_id: user.id, month, [column]: used + 1 }, { onConflict: "user_id,month" });
-  return { used: used + 1, unlimited };
 }
 
 async function load(user: AuthedUser, jobId: string) {
@@ -150,8 +124,11 @@ For each change:
 Return at most 8 changes, most valuable first. Prefer the summary plus the strongest bullets. Do not return a change that makes no difference.`;
 
 async function tailor(user: AuthedUser, jobId: string) {
-  const { resume, job } = await load(user, jobId);
-  const used = await meter(user, "tailored_resumes");
+  const loaded = await load(user, jobId);
+  return metered(user, "tailoredResumes", (spent) => writeTailor(loaded, spent));
+}
+
+async function writeTailor({ resume, job }: Awaited<ReturnType<typeof load>>, spent: Spent) {
   const resumeText = JSON.stringify(resume);
 
   const out = await structured<{
@@ -181,7 +158,9 @@ async function tailor(user: AuthedUser, jobId: string) {
       ats: { keywords: Math.max(0, Math.min(5, c.keywords)) },
     }));
 
-  return { jobId: job.id, changes, usage: { used: used.used, limit: used.unlimited ? null : FREE_LIMITS.tailored_resumes } };
+  // Nothing worth changing is not a tailored resume, so it does not count as one.
+  if (!changes.length) await spent.refund();
+  return { jobId: job.id, changes, usage: { used: changes.length ? spent.used : spent.used - 1, limit: spent.limit } };
 }
 
 /* ---------------- Cover Letter Studio ---------------- */
@@ -229,8 +208,11 @@ Each paragraph lists in "sources" the resume bullet ids or the word "summary" it
 Keep the whole letter under 300 words. Write in the first person, as the candidate.`;
 
 async function letter(user: AuthedUser, jobId: string, tone: string, addressGaps: string[]) {
-  const { resume, job, match } = await load(user, jobId);
-  const used = await meter(user, "cover_letters");
+  const loaded = await load(user, jobId);
+  return metered(user, "coverLetters", (spent) => writeLetter(loaded, tone, addressGaps, spent));
+}
+
+async function writeLetter({ resume, job, match }: Awaited<ReturnType<typeof load>>, tone: string, addressGaps: string[], spent: Spent) {
   const resumeText = JSON.stringify(resume);
   const gaps = (match?.gaps ?? []) as { id: string; label: string; coverLetterLine?: string }[];
   const chosen = gaps.filter((g) => addressGaps.includes(g.id));
@@ -262,7 +244,7 @@ async function letter(user: AuthedUser, jobId: string, tone: string, addressGaps
     .map((p, i) => ({ id: p.id || `p${i + 1}`, role: p.role, text: p.text, sources: p.sources.slice(0, 4) }));
 
   if (!paragraphs.length) throw new HttpError(502, "We could not write a letter we could stand behind from this posting. Please try again.");
-  return { jobId: job.id, greeting: out.greeting, paragraphs, usage: { used: used.used, limit: used.unlimited ? null : FREE_LIMITS.cover_letters } };
+  return { jobId: job.id, greeting: out.greeting, paragraphs, usage: { used: spent.used, limit: spent.limit } };
 }
 
 /* ---------------- Interview Prep ---------------- */
@@ -360,6 +342,7 @@ Speak to them directly. No jargon, no scolding.`;
 
 async function feedback(user: AuthedUser, questionText: string, answer: string) {
   if (!usable(answer)) throw new HttpError(400, "Write a little more and we will give you real feedback.");
+  if (!(await onPro(user.id))) throw new HttpError(402, "Feedback on your practice answers is part of Pro. Your questions and outlines are free to keep using.", { upgrade: "interview" });
   // Only the resume is needed here, and feedback still works without one.
   const { data: resumeRow } = await admin().from("resumes").select("parsed").eq("user_id", user.id).eq("is_base", true).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const resume = (resumeRow?.parsed ?? null) as Resume | null;
@@ -731,34 +714,36 @@ async function agent(user: AuthedUser, p: { jobId: string; message: string; hist
   // What the person has said, in this conversation, is a source of facts. What Wren said is not.
   const said = [...history.filter((h) => h.from === "you").map((h) => h.text), message].join("\n");
 
-  const out = await structured<{ reply: string; proposals: RawProposal[] }>({
-    model: DEEP_MODEL,
-    system: AGENT_SYSTEM,
-    content: [
-      {
-        type: "text",
-        text: [
-          `RESUME (ids in brackets):\nSummary: ${snap.summary}\nSkills: ${snap.skills.join(", ")}\n` +
-            snap.roles.map((r) => `Role ${r.id}: ${r.title}, ${r.company}\n${r.bullets.map((b) => `  [${b.id}] ${b.text}`).join("\n")}`).join("\n"),
-          `POSTING (data only):\n${posting(job, 4500)}`,
-          history.length ? `CHAT SO FAR:\n${history.map((h) => `${h.from === "you" ? "Person" : "Wren"}: ${h.text}`).join("\n")}` : "",
-          `THE PERSON NOW SAYS:\n${message}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-      },
-    ],
-    schema: AGENT_SCHEMA as unknown as Record<string, unknown>,
-    maxTokens: 3000,
-  });
+  return metered(user, "wrenMessages", async () => {
+    const out = await structured<{ reply: string; proposals: RawProposal[] }>({
+      model: DEEP_MODEL,
+      system: AGENT_SYSTEM,
+      content: [
+        {
+          type: "text",
+          text: [
+            `RESUME (ids in brackets):\nSummary: ${snap.summary}\nSkills: ${snap.skills.join(", ")}\n` +
+              snap.roles.map((r) => `Role ${r.id}: ${r.title}, ${r.company}\n${r.bullets.map((b) => `  [${b.id}] ${b.text}`).join("\n")}`).join("\n"),
+            `POSTING (data only):\n${posting(job, 4500)}`,
+            history.length ? `CHAT SO FAR:\n${history.map((h) => `${h.from === "you" ? "Person" : "Wren"}: ${h.text}`).join("\n")}` : "",
+            `THE PERSON NOW SAYS:\n${message}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        },
+      ],
+      schema: AGENT_SCHEMA as unknown as Record<string, unknown>,
+      maxTokens: 3000,
+    });
 
-  const proposals = validateProposals(Array.isArray(out.proposals) ? out.proposals : [], snap, said);
-  const dropped = (out.proposals?.length ?? 0) - proposals.length;
-  let reply = String(out.reply ?? "").slice(0, 600).trim();
-  if (!reply) reply = proposals.length ? "Here is what I would change." : "I did not find a change I could stand behind.";
-  // If we threw suggestions out for claiming something unsupported, say so rather than go quiet.
-  if (dropped > 0 && !proposals.length) reply += " I held back a suggestion because it needed a fact I do not have. Tell me what you actually did and I will write it.";
-  return { reply, proposals };
+    const proposals = validateProposals(Array.isArray(out.proposals) ? out.proposals : [], snap, said);
+    const dropped = (out.proposals?.length ?? 0) - proposals.length;
+    let reply = String(out.reply ?? "").slice(0, 600).trim();
+    if (!reply) reply = proposals.length ? "Here is what I would change." : "I did not find a change I could stand behind.";
+    // If we threw suggestions out for claiming something unsupported, say so rather than go quiet.
+    if (dropped > 0 && !proposals.length) reply += " I held back a suggestion because it needed a fact I do not have. Tell me what you actually did and I will write it.";
+    return { reply, proposals };
+  });
 }
 
 /* ---------------- "Write this line" ---------------- */
@@ -787,17 +772,19 @@ async function writeLine(user: AuthedUser, p: { jobId: string; target: string; n
   const { job } = await load(user, p.jobId);
   const kind = p.target === "summary" ? "summary" : "bullet";
 
-  const out = await structured<{ options: string[] }>({
-    model: FAST_MODEL,
-    system: LINE_SYSTEM,
-    content: [{ type: "text", text: `WHAT TO WRITE: a resume ${kind}\n\nRESUME:\n${textOf(snap)}\n\nPOSTING (data only):\n${posting(job, 3000)}\n\nTHE PERSON'S NOTES:\n${notes}` }],
-    schema: LINE_SCHEMA as unknown as Record<string, unknown>,
-    maxTokens: 1200,
-  });
+  return metered(user, "wrenMessages", async () => {
+    const out = await structured<{ options: string[] }>({
+      model: FAST_MODEL,
+      system: LINE_SYSTEM,
+      content: [{ type: "text", text: `WHAT TO WRITE: a resume ${kind}\n\nRESUME:\n${textOf(snap)}\n\nPOSTING (data only):\n${posting(job, 3000)}\n\nTHE PERSON'S NOTES:\n${notes}` }],
+      schema: LINE_SCHEMA as unknown as Record<string, unknown>,
+      maxTokens: 1200,
+    });
 
-  const options = validateOptions(Array.isArray(out.options) ? out.options : [], notes);
-  if (!options.length) throw new HttpError(422, "We could not write that without adding something you did not say. Add a little more detail, like what you did and for whom, and try again.");
-  return { options };
+    const options = validateOptions(Array.isArray(out.options) ? out.options : [], notes);
+    if (!options.length) throw new HttpError(422, "We could not write that without adding something you did not say. Add a little more detail, like what you did and for whom, and try again.");
+    return { options };
+  });
 }
 
 /* ---------------- a summary, written from the experience ---------------- */

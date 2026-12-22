@@ -24,6 +24,7 @@ node scripts/e2e-admin.mjs     # tests the admin panel API, including that a nor
 node scripts/e2e-studio.mjs    # tests tailoring, cover letters and interview prep against a real cached job
 npm run test:ats               # the ATS scorer and keyword tools, no network needed
 npm run test:tracker           # the tracker's counts and follow up rules, no network needed
+npm run test:plan              # the free plan limits, no network needed
 npm run test:stripe            # the check that a payment message really came from Stripe
 npm run test:agent             # the rules Wren's proposed edits must pass, no network needed
 npm run test:fit               # page fitting, font and spacing controls, no network needed
@@ -59,14 +60,15 @@ npm run security               # two accounts, then tries every way one could re
 | Job page | For real listings the page reads in the order someone decides in: a short description with View full post, what the posting asks for checked against the resume, gaps, the Career Translator, then the score breakdown, with legitimacy detail last. Each requirement the resume does not show has "I have this": the person says what they did, it counts as met for them, and it can go onto their resume as a line in their own words (`resume.claims`). Roadmap steps link to a real page where we know one, and otherwise to the provider's own search (`src/data/resourceLinks.ts`). |
 | LinkedIn search | Apify actor `curious_coder/linkedin-jobs-scraper` (`api/_lib/apify.ts`, actions `linkedinStart` and `linkedinPoll` in `api/jobs/search.ts`). Off until staff switch it on in Admin, System (`app_settings.linkedin_enabled`). A search is started while the first results are being scored, collected in the background (the scraper takes 30 seconds or so, longer than one request may last), and its listings go through the same placement, distance, duplicate and legitimacy steps as every other source. Hard limits: 25 listings and a $0.25 price cap per run, 3 runs per person per day, 40 per day in total, all recorded in `linkedin_runs`; Apify's own monthly limit is the last backstop. LinkedIn's terms of service forbid scraping, so this is a business decision that staff can reverse with one switch. |
 | Commute radius | Search starts from the home base and passes the person's own radius to the job board. Onsite and hybrid listings out of range are dropped, by coordinates where both ends have them (`api/_lib/geo.ts`). There is no nationwide fallback. |
-| Payments | Stripe Payment Links (`src/live/billing.ts`) carry the account id. Only a signed webhook (`api/stripe.ts`) can switch on Pro or the Connections add on, and only a cancelled or lapsed subscription switches it off. Cards, invoices and cancelling happen on Stripe's billing portal. Events to send: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`. |
-| Add ons | Insider Connections is bought separately from any plan (`billing.addOns`, written by the server only). |
+| Payments | Stripe Payment Links (`src/live/billing.ts`) carry the account id. Only a signed webhook (`api/stripe.ts`) can switch on Pro, and only a cancelled or lapsed subscription switches it off. Cards, invoices and cancelling happen on Stripe's billing portal. Events to send: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`. Each link should return people to `/#/app/billing?paid=1`. |
+| Plan limits | The numbers live in `src/lib/plan.ts` and are enforced by `api/_lib/meter.ts`. Free, per calendar month (UTC): 2 tailored resumes, 1 cover letter, 10 Wren messages (chat, resume edits and written lines together). Interview answer feedback is Pro only. Pro has no monthly limit, only the daily ceilings in `api/studio.ts` and `api/chat.ts`. Requests sent together cannot pass a limit, and work that fails is given back. |
+| Upgrading | `src/components/UpgradeDialog.tsx`. Two steps, plan then exact charges, then Stripe. It opens when an allowance runs out (any 402 from the server names what ran out), from the meters beside each tool, and after setup for someone who chose Pro before signing up. |
 | Data control | Settings exports everything from the database and can delete the account, its rows, and its files. |
 | Admin panel | `/admin`, staff only. Live metrics, every account, the job cache with its legitimacy verdicts, the application feed, and a service health check. Staff can change a plan, reset onboarding, grant admin, and delete an account. Every change is written to an audit log. |
 
 ## Not built yet for real accounts
 
-Insider Connections needs contacts the user imports themselves, which is not built, so it sits behind its add on page. Billing works in Stripe test mode once the three Stripe keys are set. Applications are recorded as "Manual required" because CareerQuest cannot submit to employer systems for the user yet.
+Billing works in Stripe test mode once the three Stripe keys are set. Applications are recorded as "Manual required" because CareerQuest cannot submit to employer systems for the user yet.
 
 ## Guest onboarding, job board and skill claims
 

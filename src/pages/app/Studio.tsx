@@ -25,7 +25,7 @@ import { ImportJobDialog } from "@/components/ImportJobDialog";
 import { useStore } from "@/store/AppStore";
 import { JOBS, jobById } from "@/data/jobs";
 import type { TailorChange } from "@/data/resumeStudio";
-import { changesForJob, FREE_LIMITS, isPro } from "@/lib/selectors";
+import { changesForJob, isOut } from "@/lib/selectors";
 import { scoreResume } from "@/lib/ats";
 import { useJobKeywords } from "@/hooks/useJobKeywords";
 import { buildResume, downloadText, printResume, resumeToText } from "@/lib/resumeBuild";
@@ -33,6 +33,8 @@ import { RESUME_TEMPLATES, renderResumeHtml, resumeTemplate } from "@/data/resum
 import { api, ApiError } from "@/live/api";
 import { supabase } from "@/live/supabase";
 import { useSessionState } from "@/hooks/useSessionState";
+import { LimitCard, PlanMeter } from "@/components/PlanMeter";
+import { askUpgrade } from "@/lib/upgrade";
 import { useDocTitle } from "@/hooks/useDocTitle";
 import CoverLetter from "./CoverLetter";
 
@@ -70,7 +72,7 @@ export default function Studio() {
 function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
   const { state, update } = useStore();
   const [params, setParams] = useSearchParams();
-  const pro = isPro(state);
+  const out = isOut(state, "tailoredResumes");
   const live = state.mode === "live";
   // A guest is someone still setting up. They can make and edit their first resume; downloading it needs an account.
   const { user } = useLive();
@@ -112,7 +114,6 @@ function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
   }, [autoTailor]);
 
   const isAnalyzed = live ? !!liveChanges[job.id] : analyzed.includes(job.id);
-  const freeLeft = FREE_LIMITS.tailoredResumes - state.usage.tailoredResumes;
   const accepted = changes.filter((c) => decisions[c.id] === "accepted").length;
   const pending = changes.filter((c) => !decisions[c.id]).length;
 
@@ -387,14 +388,16 @@ function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
 
   const startTailor = async () => {
     setFailed(null);
+    // The server says the same thing. Asking first saves the wait.
+    if (out) return askUpgrade("tailoredResumes");
     setWorking(true);
     if (!live) return; // the demo runs on a timer inside AiWorking
     try {
-      const out = await api<{ changes: TailorChange[] }>("studio", { action: "tailor", jobId: job.id });
-      if (!out.changes.length) {
+      const res = await api<{ changes: TailorChange[] }>("studio", { action: "tailor", jobId: job.id });
+      if (!res.changes.length) {
         setFailed("We could not find a change worth making from this posting. Your resume may already line up well, or the posting may be too thin to read.");
       } else {
-        setLiveChanges((m) => ({ ...m, [job.id]: out.changes }));
+        setLiveChanges((m) => ({ ...m, [job.id]: res.changes }));
       }
     } catch (e) {
       setFailed(e instanceof ApiError ? e.message : "Something went wrong. Please try again.");
@@ -516,11 +519,7 @@ function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
                 <PenLine className="h-3.5 w-3.5" aria-hidden />
                 Point at a line for Wren's suggestion, or click to edit.
               </p>
-              {!pro && (
-                <Pill tone={freeLeft > 0 ? "muted" : "danger"} className="shrink-0">
-                  <span className="num">{Math.max(0, freeLeft)}</span> of 3 free left
-                </Pill>
-              )}
+              <PlanMeter kind="tailoredResumes" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline" className="shrink-0">
@@ -653,6 +652,7 @@ function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
               <Card className="p-4" id="wren-card">
                 <h2 className="mb-3 flex items-center gap-1.5 text-sm font-semibold">
                   <Sparkles className="h-4 w-4 text-primary" aria-hidden /> Wren, your resume editor
+                  <PlanMeter kind="wrenMessages" className="ml-auto" />
                 </h2>
                 <WrenPanel key={job.id} jobId={job.id} snapshot={snapshot} onReplace={wrenReplace} onAdd={wrenAdd} store={store} />
               </Card>
@@ -679,6 +679,8 @@ function StudioFor({ job }: { job: NonNullable<ReturnType<typeof jobById>> }) {
                           }}
                         />
                       )
+                    ) : !isAnalyzed && out ? (
+                      <LimitCard kind="tailoredResumes" className="my-1" />
                     ) : !isAnalyzed ? (
                       <div className="py-2">
                         <p className="text-sm text-muted-foreground">We will compare your resume against this posting and suggest changes. Reordering, rewording, emphasis. Nothing invented.</p>

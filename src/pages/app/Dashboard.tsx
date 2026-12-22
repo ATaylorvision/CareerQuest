@@ -488,10 +488,6 @@ export default function Dashboard() {
                 <span className="num font-medium">{stats.responsesThisWeek}</span>
               </li>
               <li className="flex justify-between gap-3">
-                <span className="text-muted-foreground">Networking notes sent</span>
-                <span className="num font-medium">{state.connections.filter((c) => ["sent", "replied", "meeting"].includes(c.status)).length}</span>
-              </li>
-              <li className="flex justify-between gap-3">
                 <span className="text-muted-foreground">Skill resources finished</span>
                 <span className="num font-medium">{Object.values(state.roadmap).filter((v) => v === "done").length}</span>
               </li>

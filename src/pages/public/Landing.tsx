@@ -186,7 +186,7 @@ function MomentumVisual() {
       {[
         { t: "Review 3 new matches from overnight", d: true },
         { t: "Tailor your resume for the Ops Manager role at Northvale. 91 percent match, closes Friday.", d: false },
-        { t: "Send a note to Marcus Reyes. He worked at your old company and is now at Cedarline.", d: false },
+        { t: "Write a cover letter for the Cedarline role.", d: false },
       ].map((i) => (
         <div key={i.t} className="flex gap-3 border-b py-2.5 last:border-0">
           <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${i.d ? "border-success bg-success text-white" : "border-muted-foreground/40"}`}>
@@ -343,8 +343,8 @@ export default function Landing() {
               flip
               eyebrow="4. Momentum"
               title="Small daily actions, not a wall of listings."
-              body="Each morning you get three to five specific actions sized to your search. A streak that never shames you. A Sunday check in that tells you honestly how you are doing against people like you."
-              points={["Today's Plan, tied to real deadlines and real people", "Weekly Check In with a realistic benchmark for your field", "A Skill Gap Roadmap built from the jobs you actually saved"]}
+              body="Each morning you get three to five specific actions sized to your search. A streak that never shames you."
+              points={["Today's Plan, tied to real deadlines and real people", "A streak that counts showing up, not perfection", "A Skill Gap Roadmap built from the jobs you actually saved"]}
               visual={<MomentumVisual />}
             />
           </div>
@@ -413,7 +413,7 @@ export default function Landing() {
         <div className="container py-16">
           <div className="mx-auto mb-10 max-w-2xl text-center">
             <h2 className="font-display text-3xl font-semibold sm:text-4xl">Simple pricing, all of it visible</h2>
-            <p className="mt-3 text-muted-foreground">One price, everything included. We do not sell the interview questions separately.</p>
+            <p className="mt-3 text-muted-foreground">Start free. Go unlimited when you are applying to more jobs.</p>
           </div>
           <PricingTiers onFree={() => nav("/signup")} onPro={startPro} />
           <p className="mt-8 text-center text-sm text-muted-foreground">

@@ -2,12 +2,17 @@ import type { AppState } from "@/store/AppStore";
 import { JOBS, jobById, type Job } from "@/data/jobs";
 import { visibleFor } from "@/lib/matchRules";
 import { GAPS, type Gap } from "@/data/gaps";
+import { FREE_LIMITS, type Metered } from "@/lib/plan";
 import type { Application } from "@/data/applications";
 import { NORTHVALE_CHANGES, type TailorChange } from "@/data/resumeStudio";
 
 export const isPro = (s: AppState) => s.billing.tier === "trial" || s.billing.tier === "pro";
 
-export const FREE_LIMITS = { tailoredResumes: 3, coverLetters: 3 };
+export const usedOf = (s: AppState, kind: Metered) => (kind === "wrenMessages" ? s.usage.copilotMessages : s.usage[kind]);
+/** What is left of a free allowance this month. Only meaningful when the person is not on Pro. */
+export const freeLeft = (s: AppState, kind: Metered) => Math.max(0, FREE_LIMITS[kind] - usedOf(s, kind));
+/** True when a free account has nothing left to spend on this. */
+export const isOut = (s: AppState, kind: Metered) => !isPro(s) && freeLeft(s, kind) === 0;
 
 export function proofScore(apps: Application[]) {
   const submitted = apps.filter((a) => a.receipt && (a.receipt.submittedAt || a.receipt.method !== "manual"));

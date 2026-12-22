@@ -5,6 +5,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Sent along with the message, so the screen can respond to more than words. */
+    public extra: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -85,7 +87,7 @@ export function route(handler: Handler, opts: { stream?: boolean } = {}) {
       if (res.headersSent) {
         res.end();
       } else {
-        res.status(status).json({ error: message });
+        res.status(status).json({ ...(e instanceof HttpError ? e.extra : {}), error: message });
       }
     }
   };

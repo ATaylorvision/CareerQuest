@@ -1,4 +1,6 @@
 import { requireSupabase } from "./supabase";
+import { isUpgradeReason } from "@/lib/plan";
+import { askUpgrade } from "@/lib/upgrade";
 
 export class ApiError extends Error {
   constructor(
@@ -21,6 +23,14 @@ const announceUsage = (path: string) => {
   if (typeof window !== "undefined" && /^(studio|chat)/.test(path)) window.dispatchEvent(new Event(USAGE_EVENT));
 };
 
+/** A 402 means a free allowance is gone. The numbers on screen are read fresh, and the upgrade steps open for whatever ran out. */
+const offerUpgrade = (path: string, status: number, json: unknown) => {
+  const reason = (json as { upgrade?: unknown } | null)?.upgrade;
+  if (status !== 402 || !isUpgradeReason(reason)) return;
+  announceUsage(path);
+  askUpgrade(reason);
+};
+
 /** Calls one of our server functions as the signed in user. */
 export async function api<T = unknown>(path: string, payload: unknown = {}): Promise<T> {
   const res = await fetch(`/api/${path}`, {
@@ -36,6 +46,7 @@ export async function api<T = unknown>(path: string, payload: unknown = {}): Pro
     /* not json */
   }
   if (!res.ok) {
+    offerUpgrade(path, res.status, json);
     const msg = (json as { error?: string } | null)?.error ?? (res.status === 504 ? "That took too long. Please try again." : "Something went wrong. Please try again.");
     throw new ApiError(msg, res.status);
   }
@@ -54,7 +65,9 @@ export async function apiStream(path: string, payload: unknown, onText: (chunk: 
   if (!res.ok || !res.body) {
     let msg = "Something went wrong. Please try again.";
     try {
-      msg = (await res.json()).error ?? msg;
+      const json = await res.json();
+      msg = json.error ?? msg;
+      offerUpgrade(path, res.status, json);
     } catch {
       /* ignore */
     }

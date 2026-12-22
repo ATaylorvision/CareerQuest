@@ -3,23 +3,19 @@ import { Check, Minus, MousePointerClick, RotateCcw, Scale } from "lucide-react"
 import { MarketingLayout } from "@/components/layout/MarketingLayout";
 import { PricingTiers } from "@/components/PricingTiers";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { FREE_LIMITS, amount } from "@/lib/plan";
 import { useDocTitle } from "@/hooks/useDocTitle";
 
 const ROWS: [string, string | boolean, string | boolean][] = [
-  ["Job matching and match scores", "Unlimited", "Unlimited"],
+  ["Job matching and match scores", true, true],
   ["Listings checked for legitimacy", true, true],
-  ["Copilot chat", "Unlimited", "Unlimited"],
-  ["Career Translator", true, true],
-  ["Today's Plan and streaks", true, true],
-  ["Application tracker and receipts", true, true],
-  ["Tailored resumes", "3 per month", "Unlimited"],
-  ["Cover letters", "3 per month", "Unlimited"],
-  ["One click apply with full receipts", false, true],
-  ["Insider Connections and outreach drafting", false, true],
-  ["Interview prep question bank and practice mode", "Sample questions", "Full bank, included"],
-  ["Weekly Check In with field benchmarks", "Basic summary", "Full, with benchmarks"],
-  ["Priority on newly posted roles", false, true],
-  ["Resume version analytics", false, true],
+  ["Application tracker", true, true],
+  ["Career Translator and Skill Gap Roadmap", true, true],
+  ["Interview questions for your job", true, true],
+  ["Tailored resumes", `${FREE_LIMITS.tailoredResumes} a month`, "Unlimited"],
+  ["Cover letters", `${FREE_LIMITS.coverLetters} a month`, "Unlimited"],
+  ["Wren, for chat and resume edits", `${amount("wrenMessages", FREE_LIMITS.wrenMessages).replace("Wren ", "")} a month`, "Unlimited"],
+  ["Feedback on interview practice answers", false, true],
 ];
 
 function Cell({ v }: { v: string | boolean }) {
@@ -36,8 +32,8 @@ export default function Pricing() {
       <section className="border-b">
         <div className="container py-14 sm:py-20">
           <div className="mx-auto mb-10 max-w-2xl text-center">
-            <h1 className="font-display text-4xl font-semibold sm:text-5xl text-balance">One price, everything included.</h1>
-            <p className="mt-4 text-lg text-muted-foreground">We do not sell the interview questions separately. No countdown timers, no hidden tiers, no surprise charges.</p>
+            <h1 className="font-display text-4xl font-semibold sm:text-5xl text-balance">Start free. Go unlimited when you need to.</h1>
+            <p className="mt-4 text-lg text-muted-foreground">One paid plan. No countdown timers, no hidden tiers, no surprise charges.</p>
           </div>
           <PricingTiers onFree={() => nav("/onboarding")} onPro={() => nav("/signup?plan=pro")} />
         </div>
@@ -97,16 +93,16 @@ export default function Pricing() {
             <AccordionItem value="a">
               <AccordionTrigger>What happens when the free trial ends?</AccordionTrigger>
               <AccordionContent className="text-muted-foreground">
-                The trial lasts 7 days. On day 8 we charge the plan you chose, $24 for monthly or $180 for yearly. We show the exact date when you start and remind you by email two days before. If you cancel before then, you are never charged and you move to the Free plan.
+                The trial lasts 7 days. On day 8 we charge the plan you chose, $24 for monthly or $180 for yearly. We show the exact date before you start, and it stays on your Account and billing page. If you cancel before then, you are never charged and you move to the Free plan.
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="b">
               <AccordionTrigger>Is the Free plan actually free forever?</AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">Yes. Unlimited matching, the legitimacy checks on every listing, the tracker with receipts, Career Translator, Today's Plan, and Copilot chat stay free. Tailored resumes and cover letters are limited to three each per month.</AccordionContent>
+              <AccordionContent className="text-muted-foreground">Yes. Matching, the legitimacy checks, the tracker, Career Translator and the roadmap stay free. Each month you also get {amount("tailoredResumes", FREE_LIMITS.tailoredResumes)}, {amount("coverLetters", FREE_LIMITS.coverLetters)} and {amount("wrenMessages", FREE_LIMITS.wrenMessages)}. They reset on the 1st.</AccordionContent>
             </AccordionItem>
             <AccordionItem value="c">
-              <AccordionTrigger>Does one click apply mean you apply without asking me?</AccordionTrigger>
-              <AccordionContent className="text-muted-foreground">No. You review and approve every application. Then we submit it, or prefill it for you to submit, and every one gets a receipt. If an employer blocks automation, we label it Manual required and tell you why.</AccordionContent>
+              <AccordionTrigger>Is unlimited really unlimited?</AccordionTrigger>
+              <AccordionContent className="text-muted-foreground">There is no monthly limit on Pro. To stop automated abuse there is a daily ceiling: 40 tailored resumes, 40 cover letters, 150 chat messages with Wren and 60 Wren resume edits a day. It resets every night.</AccordionContent>
             </AccordionItem>
             <AccordionItem value="d">
               <AccordionTrigger>Can the resume tailor make things up to help me get past filters?</AccordionTrigger>

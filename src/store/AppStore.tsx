@@ -2,7 +2,6 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { ResumeFormat } from "@/lib/resumeFormat";
 import type { SkillClaim } from "@/lib/skillClaims";
 import { buildSeedApplications, type Application } from "@/data/applications";
-import { SEED_CONNECTIONS, type Connection } from "@/data/connections";
 import { SEED_CONVERSATIONS, type Conversation } from "@/data/copilot";
 import { SEED_ACTIVITY, SEED_PLAN_DONE, type Intensity } from "@/data/plan";
 import { SEED_VERSIONS, type ResumeVersion } from "@/data/resumeStudio";
@@ -24,11 +23,6 @@ export interface SavedLetter {
 }
 
 export type AppMode = "none" | "demo" | "live";
-
-/** Extras bought on top of a plan. A Pro subscription does not include these. */
-export interface AddOns {
-  connections: boolean;
-}
 
 export interface AppState {
   v: number;
@@ -56,7 +50,7 @@ export interface AppState {
     dealbreakers: string[];
     intensity: Intensity;
   };
-  billing: { tier: Tier; cycle: "monthly" | "yearly"; trialStartedAt: string | null; trialEndsAt: string | null; renewsAt: string | null; cancelledAt: string | null; addOns: AddOns };
+  billing: { tier: Tier; cycle: "monthly" | "yearly"; trialStartedAt: string | null; trialEndsAt: string | null; renewsAt: string | null; cancelledAt: string | null };
   usage: { tailoredResumes: number; coverLetters: number; copilotMessages: number };
   legitThreshold: number;
   dismissedJobIds: string[];
@@ -90,7 +84,6 @@ export interface AppState {
     contact?: { name?: string; email?: string; phone?: string; location?: string };
   };
   letters: SavedLetter[];
-  connections: Connection[];
   chats: Conversation[];
   roadmap: Record<string, "started" | "done">;
   weekly: { applications: number; networking: number; learningHours: number; savedAt: string | null };
@@ -124,7 +117,7 @@ export function seedState(): AppState {
       dealbreakers: ["Commission only pay", "Overnight shifts"],
       intensity: "urgent",
     },
-    billing: { tier: "trial", cycle: "monthly", trialStartedAt: daysAgo(2), trialEndsAt: daysFromNow(5), renewsAt: daysFromNow(5), cancelledAt: null, addOns: { connections: false } },
+    billing: { tier: "trial", cycle: "monthly", trialStartedAt: daysAgo(2), trialEndsAt: daysFromNow(5), renewsAt: daysFromNow(5), cancelledAt: null },
     usage: { tailoredResumes: 5, coverLetters: 3, copilotMessages: 41 },
     legitThreshold: 40,
     dismissedJobIds: [],
@@ -135,7 +128,6 @@ export function seedState(): AppState {
     streakBrokenDemo: false,
     resume: { jobId: "j01", decisions: {}, versions: SEED_VERSIONS.map((v) => ({ ...v })), activeVersionId: "v-supply", tailoredJobs: [], templateId: DEFAULT_RESUME_TEMPLATE, letterTemplateId: DEFAULT_LETTER_TEMPLATE, edits: {}, contact: {} },
     letters: [],
-    connections: SEED_CONNECTIONS.map((c) => ({ ...c })),
     chats: SEED_CONVERSATIONS.map((c) => ({ ...c, messages: [...c.messages] })),
     roadmap: { "wms-1": "started", "bi-1": "done" },
     weekly: { applications: 6, networking: 3, learningHours: 3, savedAt: null },

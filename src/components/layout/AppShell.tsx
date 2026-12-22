@@ -20,7 +20,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useStore, type AddOns } from "@/store/AppStore";
+import { useStore } from "@/store/AppStore";
 import { isPro } from "@/lib/selectors";
 import { Logo, PersonAvatar, WrenAvatar } from "@/components/common";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
+import { FreePlanCard } from "@/components/PlanMeter";
+import { askUpgrade } from "@/lib/upgrade";
 import { Chat, newConversation } from "@/components/copilot/Chat";
 import { COPILOT_NAME } from "@/data/copilot";
 import { diffDays } from "@/lib/date";
@@ -39,8 +41,6 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   pro?: boolean;
-  /** Bought separately from any plan, so Pro does not unlock it. */
-  addOn?: keyof AddOns;
   feature?: boolean;
 }
 
@@ -99,14 +99,15 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
                   <span className="flex-1 truncate">{it.label}</span>
                   {it.feature && <Sparkles className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Key feature" />}
                   {it.pro && !pro && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-label="Pro feature" />}
-                  {it.addOn && !state.billing.addOns?.[it.addOn] && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-label="Paid add on" />}
                 </NavLink>
               </li>
             ))}
           </ul>
         </div>
       ))}
-      <div className="mt-auto border-t pt-4">
+      <div className="mt-auto space-y-4">
+        <FreePlanCard onOpen={onNavigate} />
+        <div className="border-t pt-4">
         <ul className="space-y-0.5">
           {foot.map((it) => (
             <li key={it.to}>
@@ -123,6 +124,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             </li>
           ))}
         </ul>
+        </div>
       </div>
     </nav>
   );
@@ -141,9 +143,9 @@ function TrialChip() {
   }
   if (b.tier === "free") {
     return (
-      <Link to="/app/billing" className="hidden rounded-full border px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground md:inline-flex">
-        Free plan
-      </Link>
+      <button type="button" onClick={() => askUpgrade("browse")} className="rounded-full border border-primary/25 bg-primary-soft px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/15">
+        Try Pro free
+      </button>
     );
   }
   return (
@@ -200,7 +202,7 @@ export function AppShell() {
       </a>
 
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background px-3 py-4 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto scrollbar-thin border-r bg-background px-3 py-4 lg:flex">
         <div className="mb-6 px-2">
           <Logo to="/app" />
         </div>

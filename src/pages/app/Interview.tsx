@@ -269,7 +269,7 @@ function DemoInterview() {
     <div>
       <PageHeader
         title="Interview Prep"
-        sub="Questions organized by company and role type, with answers built from your real experience. Included in Pro, never sold separately."
+        sub="Questions organized by company and role type, with answers built from your real experience."
         actions={
           <Button onClick={() => startPractice(tab === "company" ? companyQs.list : roleQs)}>
             <Mic /> Start practice mode

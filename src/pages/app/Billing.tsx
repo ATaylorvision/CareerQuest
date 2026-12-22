@@ -8,11 +8,13 @@ import { PricingTiers } from "@/components/PricingTiers";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useStore } from "@/store/AppStore";
-import { FREE_LIMITS, isPro } from "@/lib/selectors";
+import { FREE_LIMITS, PRICE, amount } from "@/lib/plan";
+import { isPro } from "@/lib/selectors";
+import { askUpgrade } from "@/lib/upgrade";
+import { useStartPro } from "@/hooks/useStartPro";
 import { daysFromNow, diffDays, fmtLongDate } from "@/lib/date";
 import { useDocTitle } from "@/hooks/useDocTitle";
-import { useLive } from "@/live/LiveProvider";
-import { openCheckout, openPortal } from "@/live/billing";
+import { openPortal } from "@/live/billing";
 
 export default function Billing() {
   useDocTitle("Account and billing");
@@ -21,7 +23,6 @@ export default function Billing() {
   const pro = isPro(state);
   const live = state.mode === "live";
   const [confirmCancel, setConfirmCancel] = useState(false);
-  const { user } = useLive();
   const [params] = useSearchParams();
   const justPaid = params.get("paid") === "1";
   useEffect(() => {
@@ -31,18 +32,10 @@ export default function Billing() {
       return () => window.clearTimeout(t);
     }
   }, [justPaid, pro]);
-  const price = b.cycle === "yearly" ? "$180" : "$24";
+  const price = `$${PRICE[b.cycle]}`;
   const monthApps = state.applications.filter((a) => a.receipt?.submittedAt && diffDays(a.receipt.submittedAt) <= 30).length;
-  const oneClick = state.applications.filter((a) => a.receipt?.method === "submitted" && a.receipt.submittedAt && diffDays(a.receipt.submittedAt) <= 30).length;
 
-  const startTrial = (cycle: "monthly" | "yearly") => {
-    // Real accounts pay on Stripe. What follows is the demo only.
-    if (live && user) return openCheckout("pro", user, cycle);
-    update((s) => {
-      s.billing = { ...s.billing, tier: "trial", cycle, trialStartedAt: new Date().toISOString(), trialEndsAt: daysFromNow(7), renewsAt: daysFromNow(7), cancelledAt: null };
-    });
-    toast.success("Your 7 day Pro trial has started", { description: `It ends on ${fmtLongDate(daysFromNow(7))}. No charge before then.` });
-  };
+  const startTrial = useStartPro();
 
   const cancel = () => {
     if (live) return void openPortal();
@@ -67,9 +60,8 @@ export default function Billing() {
   const usage = [
     { label: "Tailored resumes", used: state.usage.tailoredResumes, limit: pro ? null : FREE_LIMITS.tailoredResumes },
     { label: "Cover letters", used: state.usage.coverLetters, limit: pro ? null : FREE_LIMITS.coverLetters },
-    { label: "Copilot messages", used: state.usage.copilotMessages, limit: null },
+    { label: "Wren messages", used: state.usage.copilotMessages, limit: pro ? null : FREE_LIMITS.wrenMessages },
     { label: "Applications sent", used: monthApps, limit: null },
-    { label: "One click submits", used: oneClick, limit: pro ? null : 0 },
   ];
 
   return (
@@ -101,7 +93,7 @@ export default function Billing() {
                     </span>
                   </p>
                   <p className="pl-6 text-muted-foreground">
-                    Next charge: <b className="text-foreground">{price}</b> on {fmtLongDate(b.trialEndsAt)}, to the card below, unless you cancel before then. We will email you two days before.
+                    Next charge: <b className="text-foreground">{price}</b> on {fmtLongDate(b.trialEndsAt)}, to the card below, unless you cancel before then.
                   </p>
                 </>
               )}
@@ -110,13 +102,13 @@ export default function Billing() {
                   Next charge: <b className="text-foreground">{price}</b> on {fmtLongDate(b.renewsAt!)}.
                 </p>
               )}
-              {b.tier === "free" && <p className="text-muted-foreground">You pay nothing. Free includes unlimited matching, receipts, Career Translator, Copilot, and 3 tailored resumes and cover letters each month.</p>}
+              {b.tier === "free" && <p className="text-muted-foreground">You pay nothing. Free includes your matches, tracker and Career Translator, plus {amount("tailoredResumes", FREE_LIMITS.tailoredResumes)}, {amount("coverLetters", FREE_LIMITS.coverLetters)} and {amount("wrenMessages", FREE_LIMITS.wrenMessages)} each month.</p>}
             </div>
           </div>
           <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto lg:flex-col">
             {b.tier === "free" ? (
-              <Button size="lg" onClick={() => startTrial("monthly")}>
-                <Zap /> {live ? "Upgrade to Pro" : "Start 7 day free trial"}
+              <Button size="lg" onClick={() => askUpgrade("browse")}>
+                <Zap /> Start 7 day free trial
               </Button>
             ) : (
               <>
@@ -157,7 +149,7 @@ export default function Billing() {
                 <div className="mb-1.5 flex justify-between text-sm">
                   <span>{u.label}</span>
                   <span className="num text-muted-foreground">
-                    <b className="text-foreground">{u.used}</b> {u.limit === null ? "· unlimited" : u.limit === 0 ? "· Pro only" : `of ${u.limit}`}
+                    <b className="text-foreground">{u.used}</b> {u.limit === null ? "· unlimited" : `of ${u.limit}`}
                   </span>
                 </div>
                 <ScoreBar value={u.limit ? Math.min(u.used, u.limit) : Math.min(u.used, 50)} max={u.limit || 50} height={6} tone={u.limit && u.used >= u.limit ? "danger" : "primary"} label={u.label} />
@@ -229,7 +221,7 @@ export default function Billing() {
         onFree={() => setConfirmCancel(true)}
         freeLabel="Move to Free"
         onPro={(c) => startTrial(c)}
-        proLabel={live ? "Upgrade to Pro" : b.cancelledAt ? "Start Pro again" : "Start 7 day free trial"}
+        proLabel={b.cancelledAt ? "Start Pro again" : "Start 7 day free trial"}
       />
 
       <AlertDialog open={confirmCancel} onOpenChange={setConfirmCancel}>

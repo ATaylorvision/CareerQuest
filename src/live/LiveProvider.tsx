@@ -35,7 +35,7 @@ export function emptyLiveState(name: string, email: string): AppState {
   s.onboarded = false;
   s.profile = { name, email, location: "", headline: "" };
   s.prefs = { situation: "changer", prevField: "", targetField: "supply", roles: [], locations: [], remote: "any", maxDistanceMiles: 30, salaryFloor: 50000, mustHaves: [], dealbreakers: [], intensity: "active" };
-  s.billing = { tier: "free", cycle: "monthly", trialStartedAt: null, trialEndsAt: null, renewsAt: null, cancelledAt: null, addOns: { connections: false } };
+  s.billing = { tier: "free", cycle: "monthly", trialStartedAt: null, trialEndsAt: null, renewsAt: null, cancelledAt: null };
   s.usage = { tailoredResumes: 0, coverLetters: 0, copilotMessages: 0 };
   s.legitThreshold = 40;
   s.dismissedJobIds = [];
@@ -46,7 +46,6 @@ export function emptyLiveState(name: string, email: string): AppState {
   s.streakBrokenDemo = false;
   s.resume = { jobId: "", decisions: {}, versions: [], activeVersionId: "", tailoredJobs: [], templateId: DEFAULT_RESUME_TEMPLATE, letterTemplateId: DEFAULT_LETTER_TEMPLATE, edits: {}, contact: {} };
   s.letters = [];
-  s.connections = [];
   s.chats = [];
   s.roadmap = {};
   s.weekly = { applications: 5, networking: 2, learningHours: 2, savedAt: null };
@@ -139,7 +138,8 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       const name = profile?.full_name || (u.user_metadata?.full_name as string) || "";
       const base = emptyLiveState(name, u.email ?? profile?.email ?? "");
       const savedState = (saved?.state ?? {}) as Partial<AppState>;
-      const s: AppState = { ...base, ...savedState, mode: "live", authed: true, v: base.v };
+      // Usage comes from the server's counters, never from the saved copy, which could be from last month.
+      const s: AppState = { ...base, ...savedState, mode: "live", authed: true, v: base.v, usage: base.usage };
       // Older saved state used one "closed" column. Sort those into rejected or withdrawn.
       s.applications = normalizeApplications(s.applications ?? []);
 
@@ -181,7 +181,6 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
           trialEndsAt: profile.trial_ends_at,
           renewsAt: profile.current_period_end,
           cancelledAt: profile.cancel_at_period_end ? (profile.current_period_end ?? new Date().toISOString()) : null,
-          addOns: { connections: !!profile.add_ons?.connections },
         };
       }
 
@@ -204,7 +203,6 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
       hydrate(s);
       setUser(u);
-      void refreshUsage();
       try {
         setLiveJobs(await loadJobs());
         setMoreJobs(await loadMoreJobs(new Set(JOBS.map((j) => j.id))).catch(() => []));
@@ -220,8 +218,13 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
         setPhase("ready");
       }
     },
-    [hydrate, refreshUsage],
+    [hydrate],
   );
+
+  // Read once the account is really on screen. Asking any earlier is ignored, because the app is not in live mode yet.
+  useEffect(() => {
+    if (state.mode === "live" && user) void refreshUsage();
+  }, [state.mode, user, refreshUsage]);
 
   // Numbers on screen follow what the server has counted, a moment after anything that uses the plan.
   useEffect(() => {

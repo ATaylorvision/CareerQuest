@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Copy, Download, Eye, EyeOff, FileText, Link2, Printer, RefreshCw, Save, ShieldAlert } from "lucide-react";
@@ -13,7 +13,11 @@ import { useStore } from "@/store/AppStore";
 import { JOBS, jobById, type Job } from "@/data/jobs";
 import { SEVERITY_LABEL } from "@/data/gaps";
 import { BASE_RESUME, bulletById } from "@/data/user";
-import { FREE_LIMITS, isPro } from "@/lib/selectors";
+import { freeLeft, isOut, isPro } from "@/lib/selectors";
+import { amount } from "@/lib/plan";
+import { askUpgrade } from "@/lib/upgrade";
+import { LimitCard, PlanMeter } from "@/components/PlanMeter";
+import { useSessionState } from "@/hooks/useSessionState";
 import { downloadText, printHtml } from "@/lib/resumeBuild";
 import { LETTER_TEMPLATES, renderLetterHtml, type LetterContext } from "@/data/letterTemplates";
 import { TemplatePicker } from "@/components/TemplatePicker";
@@ -29,6 +33,21 @@ interface Para {
   label: string;
   variants: Record<Tone, string[]>;
   sources: string[];
+}
+
+/** A letter for a real account. */
+interface WrittenLetter {
+  greeting: string;
+  tone: Tone;
+  /** Missing when the letter was read back from a saved copy, which keeps only its words. */
+  gapIds?: string[];
+  paras: { id: string; role: string; text: string; sources: string[] }[];
+}
+
+/** Turns a saved letter back into paragraphs. */
+function fromSaved(text: string, tone: Tone): WrittenLetter {
+  const [greeting = "", ...rest] = text.split(/\n{2,}/).filter((x) => x.trim());
+  return { greeting, tone, paras: rest.map((t, i) => ({ id: `s${i + 1}`, role: "saved", text: t, sources: [] })) };
 }
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -163,70 +182,90 @@ function greetingFor(job: Job, tone: Tone) {
 export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
   useDocTitle(embedded ? "Studio" : "Cover Letter Studio");
   const { state, update } = useStore();
-  const pro = isPro(state);
   const [params, setParams] = useSearchParams();
   const job = jobById(params.get("job") ?? "") ?? jobById(state.resume.jobId) ?? JOBS[0];
   const [tone, setTone] = useState<Tone>("warm");
   const [gapIds, setGapIds] = useState<string[]>(() => job.gaps.filter((g) => g.severity !== "preferred").map((g) => g.id));
   const [removed, setRemoved] = useState<Record<string, boolean>>({});
   const [variantIdx, setVariantIdx] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => state.mode !== "live");
   const [showSources, setShowSources] = useState(true);
   const [hoverSrc, setHoverSrc] = useState<string | null>(null);
   const live = state.mode === "live";
-  const [liveParas, setLiveParas] = useState<Para[] | null>(null);
-  const [liveGreeting, setLiveGreeting] = useState("");
+  // Letters written this session, by job. A letter comes out of a monthly allowance, so one is only ever
+  // written when the person asks, and it is still here when they come back to the page.
+  const [written, setWritten] = useSessionState<Record<string, WrittenLetter>>("live-letters", {});
+  const mine = useMemo<WrittenLetter | null>(() => {
+    if (!live) return null;
+    if (written[job.id]) return written[job.id];
+    const last = [...state.letters].reverse().find((l) => l.jobId === job.id);
+    return last ? fromSaved(last.text, last.tone as Tone) : null;
+  }, [live, written, job.id, state.letters]);
   const [failed, setFailed] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
+  const jobNow = useRef(job.id);
+  jobNow.current = job.id;
 
   useEffect(() => {
-    setGapIds(job.gaps.filter((g) => g.severity !== "preferred").map((g) => g.id));
+    setGapIds(mine?.gapIds ?? job.gaps.filter((g) => g.severity !== "preferred").map((g) => g.id));
+    if (mine) setTone(mine.tone);
     setRemoved({});
     setVariantIdx({});
+    setFailed(null);
+    if (live) setLoading(false);
+    // Only when the job changes. Choosing a tone afterwards is up to the person.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.id]);
 
   useEffect(() => {
-    if (!live) {
-      setLoading(true);
-      const t = setTimeout(() => setLoading(false), 900);
-      return () => clearTimeout(t);
-    }
-    let current = true;
+    if (live) return;
+    setLoading(true);
+    const t = setTimeout(() => setLoading(false), 900);
+    return () => clearTimeout(t);
+  }, [job.id, tone, live, gapIds]);
+
+  const out = isOut(state, "coverLetters");
+  /** The choices on the left no longer match the letter on the page. */
+  const changed = !!mine && (mine.tone !== tone || (!!mine.gapIds && [...mine.gapIds].sort().join() !== [...gapIds].sort().join()));
+
+  const write = async () => {
+    if (loading) return;
+    if (out) return askUpgrade("coverLetters");
+    const forJob = job.id;
     setLoading(true);
     setFailed(null);
-    setLiveParas(null);
-    api<{ greeting: string; paragraphs: { id: string; role: string; text: string; sources: string[] }[] }>("studio", {
-      action: "letter",
-      jobId: job.id,
-      tone,
-      addressGaps: gapIds,
-    })
-      .then((out) => {
-        if (!current) return;
-        setLiveGreeting(out.greeting);
-        setLiveParas(
-          out.paragraphs.map((x) => ({
-            id: x.id,
-            label: x.role === "opening" ? "Opening" : x.role === "gap" ? "Gap, addressed" : x.role === "closing" ? "Closing" : "Proof",
-            sources: x.sources,
-            variants: { warm: [x.text], direct: [x.text], formal: [x.text] },
-          })),
-        );
-      })
-      .catch((e) => current && setFailed(e instanceof ApiError ? e.message : "We could not write that letter. Please try again."))
-      .finally(() => current && setLoading(false));
-    return () => {
-      current = false;
-    };
-  }, [job.id, tone, live, gapIds, retry]);
+    try {
+      const res = await api<{ greeting: string; paragraphs: { id: string; role: string; text: string; sources: string[] }[] }>("studio", { action: "letter", jobId: forJob, tone, addressGaps: gapIds });
+      setWritten((w) => ({ ...w, [forJob]: { greeting: res.greeting, tone, gapIds, paras: res.paragraphs.map((x) => ({ id: x.id, role: x.role, text: x.text, sources: x.sources })) } }));
+      if (jobNow.current === forJob) {
+        setRemoved({});
+        setVariantIdx({});
+      }
+      // Kept straight away, so closing the page never costs someone the letter they just used up.
+      await keep(forJob, [res.greeting, ...res.paragraphs.map((x) => x.text)].join("\n\n"), res.paragraphs);
+    } catch (e) {
+      if (jobNow.current === forJob) setFailed(e instanceof ApiError ? e.message : "We could not write that letter. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const demoParas = useMemo(() => (live ? [] : buildParas(job, gapIds)), [live, job, gapIds]);
-  const paras = live ? (liveParas ?? []) : demoParas;
+  const liveParas = useMemo<Para[]>(
+    () =>
+      (mine?.paras ?? []).map((x) => ({
+        id: x.id,
+        label: x.role === "opening" ? "Opening" : x.role === "gap" ? "Gap, addressed" : x.role === "closing" ? "Closing" : x.role === "evidence" ? "Proof" : "Saved",
+        sources: x.sources,
+        variants: { warm: [x.text], direct: [x.text], formal: [x.text] },
+      })),
+    [mine],
+  );
+  const paras = live ? liveParas : demoParas;
   const textOf = (p: Para) => {
     const v = p.variants[tone];
     return v[(variantIdx[p.id] ?? 0) % v.length];
   };
-  const greeting = live ? liveGreeting : greetingFor(job, tone);
+  const greeting = live ? (mine?.greeting ?? "") : greetingFor(job, tone);
   const letter = [greeting, ...paras.filter((p) => !removed[p.id]).map(textOf)].join("\n\n");
   const letterCtx: LetterContext = {
     name: state.profile.name,
@@ -238,32 +277,33 @@ export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
     jobTitle: job.title,
     date: new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
   };
-  const freeLeft = FREE_LIMITS.coverLetters - state.usage.coverLetters;
   const saved = state.letters.filter((l) => l.jobId === job.id);
 
-  const save = async () => {
-    if (!pro && freeLeft <= 0) {
-      toast.error("You have used your 3 free cover letters this month", { description: "They reset on the 1st. Pro includes unlimited." });
-      return;
-    }
-    // A real account keeps the letter in the database so it survives this browser.
+  /** Keeps a letter for a job. A real account's goes in the database too, so it survives this browser. */
+  async function keep(jobId: string, text: string, from: { id: string; sources: string[] }[]): Promise<boolean> {
     if (live && supabase) {
       const uid = (await supabase.auth.getUser()).data.user?.id;
       if (uid) {
-        const { error } = await supabase
-          .from("cover_letters")
-          .upsert({ user_id: uid, job_id: job.id, tone, content: letter, sources: paras.map((x) => ({ id: x.id, sources: x.sources })) }, { onConflict: "user_id,job_id" });
+        const { error } = await supabase.from("cover_letters").upsert({ user_id: uid, job_id: jobId, tone, content: text, sources: from.map((x) => ({ id: x.id, sources: x.sources })) }, { onConflict: "user_id,job_id" });
         if (error) {
-          toast.error("We could not save that letter", { description: "It is still on screen. Please try again." });
-          return;
+          toast.error("We could not save that letter", { description: "It is still on screen. Please press Save letter." });
+          return false;
         }
       }
     }
     update((s) => {
-      s.letters.push({ id: `l${Date.now()}`, jobId: job.id, tone, text: letter, createdAt: new Date().toISOString() });
-      if (s.mode !== "live") s.usage.coverLetters += 1;
+      // A real account has one letter per job, the same as the database.
+      if (s.mode === "live") s.letters = s.letters.filter((l) => l.jobId !== jobId);
+      else s.usage.coverLetters += 1;
+      s.letters.push({ id: `l${Date.now()}`, jobId, tone, text, createdAt: new Date().toISOString() });
     });
-    toast.success("Cover letter saved", { description: `It will be attached when you apply to ${job.company.name}.` });
+    return true;
+  }
+
+  // Saving a letter that already exists is always free. Writing one is what counts.
+  const save = async () => {
+    if (!live && out) return askUpgrade("coverLetters");
+    if (await keep(job.id, letter, paras)) toast.success("Cover letter saved", { description: `It will be attached when you apply to ${job.company.name}.` });
   };
 
   // "j01" is the sample account's showcase job, and only exists there: a live account's
@@ -318,10 +358,14 @@ export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
                 {tone === "formal" && "Traditional and polished. Good for hospitals and large employers."}
               </p>
             </div>
-            {!pro && (
-              <Pill tone={freeLeft > 0 ? "muted" : "danger"}>
-                <span className="num">{Math.max(0, freeLeft)}</span> of 3 free cover letters left this month
-              </Pill>
+            <PlanMeter kind="coverLetters" />
+            {live && mine && changed && !loading && (
+              <div className="rounded-lg bg-muted/50 p-3 text-sm">
+                <p>{out ? "The letter on the page stays as it is. Rewriting it needs another cover letter." : "You changed the settings. The letter on the page stays as it is until you rewrite it."}</p>
+                <Button size="sm" className="mt-2.5 w-full" onClick={() => void write()}>
+                  {out ? "Rewrite with Pro" : isPro(state) ? "Rewrite the letter" : "Rewrite, uses 1 free letter"}
+                </Button>
+              </div>
             )}
           </Card>
 
@@ -407,7 +451,7 @@ export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
               {failed ? (
                 <div className="rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm">
                   <p>{failed}</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setRetry((n) => n + 1)}>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => void write()}>
                     Try again
                   </Button>
                 </div>
@@ -417,6 +461,21 @@ export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
                   <SkeletonLines lines={3} />
                   <SkeletonLines lines={4} />
                   <SkeletonLines lines={3} />
+                </div>
+              ) : live && !mine ? (
+                <div className="mx-auto max-w-sm py-8 text-center">
+                  <h2 className="font-display text-xl font-semibold">A letter for {job.company.name}</h2>
+                  {out ? (
+                    <LimitCard kind="coverLetters" className="mt-4 text-left" />
+                  ) : (
+                    <>
+                      <p className="mt-2 text-sm text-muted-foreground">Pick a tone and the gaps you want to name, then we write it from your resume and this posting.</p>
+                      <Button className="mt-4" onClick={() => void write()}>
+                        <FileText /> Write my letter
+                      </Button>
+                      {!isPro(state) && <p className="mt-2 text-xs text-muted-foreground">Uses 1 of your {amount("coverLetters", freeLeft(state, "coverLetters"))} left this month.</p>}
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -478,7 +537,7 @@ export default function CoverLetter({ embedded }: { embedded?: boolean } = {}) {
               <Button variant="outline" asChild>
                 <Link to={`/app/jobs/${job.id}?apply=1`}>Apply with this letter</Link>
               </Button>
-              <Button onClick={() => void save()} disabled={loading || !!failed}>
+              <Button onClick={() => void save()} disabled={loading || !!failed || (live && !mine)}>
                 <Save /> Save letter
               </Button>
             </div>

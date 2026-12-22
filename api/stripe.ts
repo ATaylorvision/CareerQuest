@@ -6,7 +6,7 @@ import { admin, HttpError, requireUser } from "./_lib/http.js";
  * Two jobs in one function (Vercel's free plan caps how many we can have):
  *
  *  1. Stripe calls this after a payment or a change to a subscription. It is the
- *     ONLY thing that can turn on Pro or an add on. It is trusted because the
+ *     ONLY thing that can turn on Pro. It is trusted because the
  *     request carries a signature only Stripe can make, never because of anything
  *     the browser says.
  *  2. A signed in person asks for a link to Stripe's own page for managing their
@@ -17,7 +17,6 @@ export const config = { api: { bodyParser: false } };
 /** The end of each payment link's address. Stripe reports which link was used, and this says what it was for. */
 /** Pro has three: the first, without a trial, is kept so anyone who bought through it is still recognised. */
 const PRO_LINKS = ["aFadR25lt16O0Fq1eF38401", "7sYcMY0198zg9bW1eF38402", "8x23cocNV16OgEo2iJ38403"];
-const CONNECTIONS_LINK = "5kQ28kdRZ4j0dscaPf38400";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENDED = new Set(["canceled", "unpaid", "incomplete_expired"]);
@@ -93,16 +92,14 @@ interface Session {
 }
 
 const linkCache = new Map<string, string>();
-async function whichProduct(paymentLinkId: string | null | undefined): Promise<"pro" | "connections" | null> {
-  if (!paymentLinkId) return null;
+async function isProLink(paymentLinkId: string | null | undefined): Promise<boolean> {
+  if (!paymentLinkId) return false;
   let url = linkCache.get(paymentLinkId);
   if (!url) {
     url = ((await stripe<{ url?: string }>(`payment_links/${encodeURIComponent(paymentLinkId)}`)).url ?? "").toString();
     linkCache.set(paymentLinkId, url);
   }
-  if (PRO_LINKS.some((c) => url.endsWith(c))) return "pro";
-  if (url.endsWith(CONNECTIONS_LINK)) return "connections";
-  return null;
+  return PRO_LINKS.some((c) => url.endsWith(c));
 }
 
 async function onCheckoutCompleted(s: Session) {
@@ -114,12 +111,11 @@ async function onCheckoutCompleted(s: Session) {
   }
   // A payment that has not actually cleared does not unlock anything yet.
   if (s.payment_status !== "paid" && s.payment_status !== "no_payment_required") return;
-  const product = await whichProduct(s.payment_link);
-  if (!product) {
+  if (!(await isProLink(s.payment_link))) {
     console.error("[stripe] payment for a link we do not recognise", s.id);
     return;
   }
-  const { data: profile } = await db.from("profiles").select("id, add_ons").eq("id", uid).maybeSingle();
+  const { data: profile } = await db.from("profiles").select("id").eq("id", uid).maybeSingle();
   if (!profile) {
     console.error("[stripe] payment for an account that does not exist", uid);
     return;
@@ -127,17 +123,11 @@ async function onCheckoutCompleted(s: Session) {
   const sub = s.subscription ? await stripe<Sub>(`subscriptions/${encodeURIComponent(s.subscription)}`) : null;
   const now = new Date().toISOString();
 
-  if (product === "pro") {
-    const { error } = await db
-      .from("profiles")
-      .update({ plan_tier: sub?.status === "trialing" ? "trial" : "pro", stripe_customer_id: s.customer ?? null, stripe_subscription_id: s.subscription ?? null, ...(sub ? periodFields(sub) : {}), updated_at: now })
-      .eq("id", uid);
-    if (error) throw new HttpError(500, "Could not record the payment.");
-  } else {
-    const add_ons = { ...((profile.add_ons as Record<string, unknown>) ?? {}), connections: true, connections_sub: s.subscription ?? null };
-    const { error } = await db.from("profiles").update({ add_ons, stripe_customer_id: s.customer ?? null, updated_at: now }).eq("id", uid);
-    if (error) throw new HttpError(500, "Could not record the payment.");
-  }
+  const { error } = await db
+    .from("profiles")
+    .update({ plan_tier: sub?.status === "trialing" ? "trial" : "pro", stripe_customer_id: s.customer ?? null, stripe_subscription_id: s.subscription ?? null, ...(sub ? periodFields(sub) : {}), updated_at: now })
+    .eq("id", uid);
+  if (error) throw new HttpError(500, "Could not record the payment.");
 }
 
 async function onSubscriptionChanged(sub: Sub) {
@@ -150,12 +140,6 @@ async function onSubscriptionChanged(sub: Sub) {
       .from("profiles")
       .update({ ...periodFields(sub), ...(ended ? { plan_tier: "free", cancel_at_period_end: false } : { plan_tier: sub.status === "trialing" ? "trial" : "pro" }), updated_at: new Date().toISOString() })
       .eq("id", proOwner.id);
-    return;
-  }
-  const { data: addOnOwner } = await db.from("profiles").select("id, add_ons").eq("add_ons->>connections_sub", sub.id).maybeSingle();
-  if (addOnOwner) {
-    const add_ons = { ...((addOnOwner.add_ons as Record<string, unknown>) ?? {}), connections: !ended };
-    await db.from("profiles").update({ add_ons, updated_at: new Date().toISOString() }).eq("id", addOnOwner.id);
   }
 }
 

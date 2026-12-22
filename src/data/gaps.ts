@@ -90,7 +90,7 @@ export const GAPS: Record<string, Gap> = {
     timeToCredible: "Not closable quickly",
     hoursEstimate: 0,
     resources: [
-      { id: "dc-1", title: "Ask a DC contact for a 30 minute walkthrough", cost: "Free", detail: "Seeing the floor gives you real detail to use in interviews. Insider Connections has two people who can help.", minutes: 60 },
+      { id: "dc-1", title: "Ask a DC contact for a 30 minute walkthrough", cost: "Free", detail: "Seeing the floor gives you real detail to use in interviews.", minutes: 60 },
       { id: "dc-2", title: "Target DC supervisor roles as a stepping stone", cost: "Free", detail: "Supervisor roles often accept multi site retail. Filter your feed for them.", minutes: 20 },
     ],
   },

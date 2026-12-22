@@ -6,7 +6,10 @@ import { RichText, TypingDots, WrenAvatar } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { fmtDateTime } from "@/lib/date";
-import { apiStream } from "@/live/api";
+import { ApiError, apiStream } from "@/live/api";
+import { LimitCard, PlanMeter } from "@/components/PlanMeter";
+import { isOut } from "@/lib/selectors";
+import { askUpgrade } from "@/lib/upgrade";
 import { toast } from "sonner";
 
 const LIVE_PROMPTS = [
@@ -33,6 +36,7 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
   const [thinking, setThinking] = useState(false);
   const [streaming, setStreaming] = useState<string | null>(null);
   const live = state.mode === "live";
+  const out = isOut(state, "wrenMessages");
   const scroller = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
@@ -45,6 +49,7 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
   const send = (text: string) => {
     const t = text.trim();
     if (!t || thinking || streaming !== null) return;
+    if (out) return askUpgrade("wrenMessages");
     const id = convo.id;
     update((s) => {
       const c = s.chats.find((x) => x.id === id)!;
@@ -74,7 +79,10 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
             s.activity[0] = true;
           });
         })
-        .catch((e: Error) => toast.error("Wren could not answer just now", { description: e.message }))
+        .catch((e: Error) => {
+          // Out of free messages opens the upgrade steps, which say so better than an error would.
+          if (!(e instanceof ApiError && e.status === 402)) toast.error("Wren could not answer just now", { description: e.message });
+        })
         .finally(() => {
           setThinking(false);
           setStreaming(null);
@@ -133,7 +141,8 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
       </div>
 
       <div className="border-t bg-background/80 px-3 pb-3 pt-2.5 backdrop-blur sm:px-5">
-        {convo.messages.length < 2 && (
+        {out && <LimitCard kind="wrenMessages" className="mb-2" />}
+        {!out && convo.messages.length < 2 && (
           <div className="scrollbar-thin mb-2 flex gap-2 overflow-x-auto pb-1">
             {(live ? LIVE_PROMPTS : QUICK_PROMPTS).map((p) => (
               <button key={p} onClick={() => send(p)} className="shrink-0 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground">
@@ -161,6 +170,7 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
             id={`chat-${compact ? "c" : "f"}`}
             ref={taRef}
             value={input}
+            disabled={out}
             rows={1}
             onChange={(e) => {
               setInput(e.target.value);
@@ -176,10 +186,11 @@ export function Chat({ conversationId, compact, onNew }: { conversationId: strin
             placeholder={`Ask ${COPILOT_NAME} anything about your search`}
             className="max-h-36 min-h-[36px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:outline-none"
           />
-          <Button type="submit" size="icon-sm" disabled={!input.trim() || thinking || streaming !== null} aria-label="Send message" className="shrink-0 rounded-lg">
+          <Button type="submit" size="icon-sm" disabled={out || !input.trim() || thinking || streaming !== null} aria-label="Send message" className="shrink-0 rounded-lg">
             <ArrowUp />
           </Button>
         </form>
+        {!out && <PlanMeter kind="wrenMessages" className="mt-2" />}
         <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">
           {live ? `${COPILOT_NAME} uses your real resume, matches, and applications. It can be wrong, so check facts before you act on them.` : `${COPILOT_NAME} uses only what is in your resume and tracker. Prototype: replies are pre written samples.`}
         </p>
